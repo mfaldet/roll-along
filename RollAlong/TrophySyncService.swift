@@ -129,7 +129,7 @@ final class TrophySyncService: @unchecked Sendable {
     private let lock = NSLock()
 
     init(backend: TrophyBackend = SocialTrophyBackend(),
-         installID: @escaping () -> UUID = { TrophySyncService.resolveInstallID() },
+         installID: @escaping () -> UUID = { AnalyticsClient.shared.installID },
          currentPlayerID: @escaping () -> UUID? = { SocialClient.shared.currentUserId }) {
         self.backend = backend
         self.installID = installID
@@ -389,11 +389,12 @@ final class TrophySyncService: @unchecked Sendable {
 
     private static let installIDKey = "ra_analytics_user_id"
 
-    /// The anonymous device-install UUID — read from the SAME UserDefaults key
-    /// the analytics rail persists (`ra_analytics_user_id`), with the same
-    /// generate-and-store-if-absent semantics, so trophy_unlocks.install_id ==
-    /// events.user_id for this install. NOT routed through AnalyticsClient (its
-    /// buffer is memory-only); this only touches the durable UserDefaults key.
+    /// The anonymous device-install UUID as stored in settings
+    /// (`ra_analytics_user_id`).  Since 1.1 the live service uses
+    /// `AnalyticsClient.shared.installID` instead (the default `installID`
+    /// above), which reads the Keychain first, so trophy_unlocks.install_id ==
+    /// events.user_id even after a reinstall.  Kept for its tests and as a
+    /// fallback: AnalyticsClient writes the same ID back to this key.
     static func resolveInstallID(_ defaults: UserDefaults = .standard) -> UUID {
         if let stored = defaults.string(forKey: installIDKey),
            let uuid = UUID(uuidString: stored) {

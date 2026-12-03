@@ -39,7 +39,7 @@ the Google Mobile Ads SDK.
 | Data type (Apple's name) | Collected by | Linked to the user? | Purposes |
 |---|---|---|---|
 | Identifiers → **User ID** | App: the account ID created by Sign in with Apple | Yes | App Functionality |
-| Identifiers → **Device ID** | App: a random ID per install, for analytics. Google: a device identifier (not the advertising identifier, since the app never requests it) | No | Analytics; Third-Party Advertising |
+| Identifiers → **Device ID** | App: a random ID made on first launch and kept in the Keychain on that device only (it usually survives reinstalling), for analytics and for placing the device in an A/B test variant. Google: a device identifier (not the advertising identifier, since the app never requests it) | No | Analytics; Third-Party Advertising |
 | Contact Info → **Email Address** | App: only if Apple includes one with the sign-in; the app does not ask for it | Yes | App Functionality |
 | User Content → **Gameplay Content** | App: signed-in profile shown to other players (preset nickname, level, scores, clan, friends, trophies) | Yes | App Functionality |
 | User Content → **Gameplay Content** | App: anonymous gameplay events (levels, the path the marble took through a level, rounds, trophies) | No | Analytics |

@@ -20,6 +20,10 @@ struct DebugView: View {
     @State private var showWaitingRoomArt = false
     /// The result of the last level pack check.
     @State private var debugPackCheck = LevelPackStore.lastCheck
+    /// The result of the last A/B test table read.
+    @State private var debugABCheck = ABTestStore.shared.lastCheck
+    /// Redraws the A/B card after a button changes what it shows.
+    @State private var debugABRefresh = 0
 
     var body: some View {
         ZStack {
@@ -173,6 +177,7 @@ struct DebugView: View {
     private var analyticsGroup: some View {
         VStack(alignment: .leading, spacing: 12) {
             sectionHeader("Analytics")
+            abTestsCard
             VStack(alignment: .leading, spacing: 6) {
                 Text("Last level event sent")
                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
@@ -200,6 +205,63 @@ struct DebugView: View {
                 }
             }
             Text("Rating request: acts as if you had just reached that level for the first time. Milestones already asked: \(gameState.reviewMilestonesAsked.sorted().map(String.init).joined(separator: ", ").isEmpty ? "none" : gameState.reviewMilestonesAsked.sorted().map(String.init).joined(separator: ", ")).")
+                .font(.system(.caption, design: .rounded))
+                .foregroundStyle(Color(white: 0.45))
+        }
+    }
+
+    /// A/B tests: what this phone is in, and buttons to check the whole path.
+    private var abTestsCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("A/B tests")
+                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                    .foregroundStyle(.white)
+                Text("Install ID (random, kept in the Keychain): \(AnalyticsClient.shared.installID.uuidString.prefix(8))…")
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(Color(white: 0.7))
+                Text(ABTestStore.shared.debugSummary)
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(Color(white: 0.7))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .id(debugABRefresh)
+                Text("Last ab_exposure sent: \(ABTestStore.shared.debugLastExposure)")
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(Color(white: 0.7))
+                    .id(debugABRefresh)
+                Text("Last read of the table: \(debugABCheck)")
+                    .font(.system(.caption, design: .rounded))
+                    .foregroundStyle(Color(white: 0.55))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(white: 0.14).clipShape(RoundedRectangle(cornerRadius: 14)))
+            Button {
+                debugABCheck = "reading…"
+                Task { debugABCheck = await ABTestStore.shared.refresh() }
+            } label: { debugButtonLabel("Read the ab_tests table now") }
+            .buttonStyle(.plain)
+            Button {
+                ABTestStore.shared.debugSaveSampleTest()
+                debugABCheck = ABTestStore.shared.lastCheck
+            } label: { debugButtonLabel("Use a sample test on this phone (no database)") }
+            .buttonStyle(.plain)
+            HStack(spacing: 8) {
+                ForEach(["control", "slow"], id: \.self) { name in
+                    Button {
+                        ABTestStore.shared.debugForce(name, for: .pitFallSeconds)
+                        debugABRefresh += 1
+                    } label: { debugButtonLabel("Force \(name)") }
+                    .buttonStyle(.plain)
+                }
+                Button {
+                    ABTestStore.shared.debugForce(nil, for: .pitFallSeconds)
+                    debugABRefresh += 1
+                } label: { debugButtonLabel("Unforce") }
+                .buttonStyle(.plain)
+            }
+            Text("Tests take effect at the next launch: close the app fully and open it again after reading the table or using the sample. Forcing a variant takes effect at once and only on this phone. The pit-fall test shows when the marble falls into a pit (Debug: fall with the level test buttons on): 0.5 s normally, 1.0 s in \"slow\". Leave and reopen this page to see the latest ab_exposure.")
                 .font(.system(.caption, design: .rounded))
                 .foregroundStyle(Color(white: 0.45))
         }

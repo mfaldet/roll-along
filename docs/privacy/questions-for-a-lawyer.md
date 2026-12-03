@@ -37,3 +37,24 @@ The draft policy leaves these blank: the operator's legal name, mailing address 
 ## 7. Outside the United States
 
 If the game is sold in the EU, the UK or other places with their own rules for children's data, which of those apply?
+
+## The random number after deleting the game (A/B tests, 1.1)
+
+From 1.1 the game's random install number is kept in the iPhone's Keychain,
+on that device only, so a phone keeps the same A/B test variant after the
+game is deleted and installed again. It usually survives deleting the game;
+before 1.1, deleting the game removed it.
+
+- It is random, linked to no person or account, never shared with other apps
+  or companies, and used only by this game for analytics and A/B tests.
+- Records that carry it are deleted from our servers after 90 days.
+- A parent cannot remove it from the phone by deleting the game. (Erasing
+  the phone removes it.)
+
+Questions:
+1. Is keeping it after the game is deleted acceptable for a game played by
+   children (COPPA and the App Store Kids guidelines), given it identifies no
+   one and nothing is collected while the game is not installed?
+2. Should the game offer a way to reset it (for example in Settings), and
+   should the policy say so?
+3. Is the policy wording in privacy-policy-draft-1.1.html enough?

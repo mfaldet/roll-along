@@ -3713,7 +3713,10 @@ struct BallGameView: View {
         // Animate the descent.  Reduce Motion skips the long drop and just
         // resolves promptly so motion-sensitive players aren't held on a
         // moving ball.
-        let duration = reduceMotion ? 0.0 : pitFallDuration
+        // A/B test (1.1): the sink length may be the one setting under test.
+        // Asked only when the sink is shown, so a player with Reduce Motion
+        // on (who sees no sink) is never counted as having seen a variant.
+        let duration = reduceMotion ? 0.0 : ABTestStore.shared.value(.pitFallSeconds, default: pitFallDuration)
         if duration > 0 {
             withAnimation(.easeIn(duration: duration)) { pitSunk = true }
         } else {

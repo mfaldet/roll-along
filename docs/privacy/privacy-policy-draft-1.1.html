@@ -54,14 +54,20 @@ text that another player sees.</p>
   <tr><th>What</th><th>Why</th><th>How long</th></tr>
   <tr>
     <td><strong>A random number made when the game is first opened.</strong> It is not a name, an
-      Apple ID or an advertising identifier, and it is not linked to an account.</td>
-    <td>To count how the game is played, so we can fix problems and tune levels.</td>
-    <td>It stays on the phone until the game is deleted. Records that carry it are deleted from
-      our servers after 90 days.</td>
+      Apple ID or an advertising identifier, and it is not linked to an account. It is kept in the
+      phone's secure storage, only on that phone (it is not copied to other devices or backups
+      restored on another phone).</td>
+    <td>To count how the game is played, so we can fix problems and tune levels; and to compare
+      two versions of a game setting (for example, how long the marble takes to fall into a pit):
+      each phone is placed in one version at random, using this number.</td>
+    <td>It usually stays on the phone even if the game is deleted and installed again, so a phone
+      keeps the same version of a setting. Records that carry it are deleted from our servers
+      after 90 days.</td>
   </tr>
   <tr>
     <td><strong>Gameplay records</strong> against that random number: levels played and finished,
       the path the marble took through a level and where it fell,
+      which version of a game setting was shown,
       rounds of minigames, buttons used, whether a purchase or an ad happened, the phone model,
       the iOS version and the game version.</td>
     <td>The same: to understand and improve the game.</td>
@@ -158,8 +164,11 @@ advertising.</p>
     <span class="todo">[number]</span> days and may ask a question to confirm you are the
     parent.</li>
   <li><strong>Stop further collection:</strong> signing out or deleting the account stops the
-    account features. Deleting the game from the phone removes the random number and everything
-    stored on the phone.</li>
+    account features. Deleting the game from the phone removes everything the game stored on the
+    phone except the random number, which usually stays in the phone's secure storage. On its own
+    it identifies no one, and nothing is sent while the game is not installed.
+    <span class="todo">[Lawyer: see questions-for-a-lawyer.md, the random number after
+    deleting the game.]</span></li>
 </ul>
 <p>Gameplay records are tied only to the random number, not to a child, so we cannot look them up
 by name. They are deleted after 90 days in any case.</p>

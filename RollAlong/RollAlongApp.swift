@@ -35,6 +35,13 @@ struct RollAlongApp: App {
                 .environmentObject(store)
                 .environmentObject(ads)
                 .task {
+                    // A/B tests: read the ab_tests table and save it for the
+                    // next launch.  This launch keeps the tests it started with.
+                    if !CommandLine.arguments.contains("--uitesting") {
+                        await ABTestStore.shared.refresh()
+                    }
+                }
+                .task {
                     // Look for a newer level pack.  If one is accepted it is
                     // saved and used from the next launch; this launch keeps
                     // the pack it started with.

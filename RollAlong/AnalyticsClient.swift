@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import Security
 
 // ---------------------------------------------------------------------------
 // AnalyticsClient — fire-and-forget analytics over to Supabase.
@@ -82,6 +83,11 @@ final class AnalyticsClient: @unchecked Sendable {
     private static let projectURL = "https://mhwpcwauzvmtmuphtajs.supabase.co"
     /// Anon (public) JWT.  Safe to embed in the client — RLS only allows
     /// INSERT on the events table.
+    /// The public key, for the other read-only requests to the same project
+    /// (`ABTestStore`).  Public by design: it can only insert events and read
+    /// tables opened to everyone.
+    static var publicKey: String { anonKey }
+
     private static let anonKey =
         "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." +
         "eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1od3Bjd2F1enZtdG11cGh0YWpzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAwMDI1MzMsImV4cCI6MjA5NTU3ODUzM30." +
@@ -123,15 +129,11 @@ final class AnalyticsClient: @unchecked Sendable {
     // MARK: - Init
 
     private init() {
-        // user id — persisted across launches
-        if let stored = UserDefaults.standard.string(forKey: Self.userIdKey),
-           let uuid   = UUID(uuidString: stored) {
-            userId = uuid
-        } else {
-            let new = UUID()
-            UserDefaults.standard.set(new.uuidString, forKey: Self.userIdKey)
-            userId = new
-        }
+        // The install ID: a random number, kept in the Keychain so it
+        // usually survives deleting and reinstalling the game (1.1, for A/B
+        // tests).  An install from before 1.1 keeps the ID it already had.
+        userId = InstallIDKeychain.resolve(previous: UserDefaults.standard.string(forKey: Self.userIdKey))
+        UserDefaults.standard.set(userId.uuidString, forKey: Self.userIdKey)
         // session id — fresh each cold-start
         sessionId = UUID()
 
@@ -535,4 +537,52 @@ struct AnyEncodable: Encodable {
     }
     static func string(_ v: String)  -> AnyEncodable { .init(v) }
     static func bool(_ v: Bool)      -> AnyEncodable { .init(v) }
+}
+
+// ===========================================================================
+// The install ID in the Keychain (1.1).
+//
+// A random number, linked to no person, made once.  Kept in the Keychain with
+// "this device only", so it is never synced to other devices or restored
+// onto a different phone, and usually survives deleting and reinstalling the
+// game (Apple does not promise this).  Order of preference:
+//   1. the ID already in the Keychain;
+//   2. the ID this install already had in its settings (installs from
+//      before 1.1), saved into the Keychain;
+//   3. a new random ID.
+// ===========================================================================
+enum InstallIDKeychain {
+    private static let service = "rollalong.install-id"
+    private static let account = "install_id"
+
+    static func resolve(previous: String?) -> UUID {
+        if let saved = read(), let id = UUID(uuidString: saved) { return id }
+        let id = previous.flatMap(UUID.init(uuidString:)) ?? UUID()
+        save(id.uuidString)
+        return id
+    }
+
+    private static var base: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service,
+         kSecAttrAccount as String: account]
+    }
+
+    private static func read() -> String? {
+        var query = base
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    private static func save(_ value: String) {
+        SecItemDelete(base as CFDictionary)
+        var add = base
+        add[kSecValueData as String] = Data(value.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(add as CFDictionary, nil)
+    }
 }
