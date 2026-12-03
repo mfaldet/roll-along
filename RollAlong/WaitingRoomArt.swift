@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // ===========================================================================
 // The Waiting Room collection's art (1.1): the Roll Along ball, floor, pit and
@@ -6,30 +7,41 @@ import SwiftUI
 // soap bubble or the Apple Intelligence edge glow.  Colors blend into each
 // other with no hard edges, no shapes and no patterns.
 //
-// Built from one SwiftUI MeshGradient per piece (`FoilMesh`): a 3 × 3 grid of
-// colors whose inner points drift slowly, softened with blur where the piece
-// is small enough for blur to be cheap.
+//   • Ball: the classic red, with a bright iridescent sheen sweeping across
+//     it and shifting color through a full cycle every 3.5 seconds, plus a
+//     glossy highlight.
+//   • Floor: the classic white with a few large, very soft patches of pale
+//     color drifting slowly across it, like clouds.
+//   • Pit and boundary: a glowing edge from a MeshGradient (`FoilMesh`), its
+//     colors mixed about half with white so they read pearly and soft.
 //
 // NOT YET LOCKED.  The owner reviews this art before it is added to
 // tools/cosmetic-calendar/locked_pieces.json.
 //
 // KEEPING IT CHEAP
-//   • Nine points per piece.  The GPU draws the gradient; no Swift code runs
-//     per pixel, and there are no Canvas loops, particles or paths to build.
-//   • Few frames: the floor, pit and wall redraw at most 15 times a second,
-//     the ball 20.  The drift is slow (a point takes 20 to 40 seconds to come
-//     back), so more frames would not look smoother.
-//   • Blur only where it is cheap: on the ball (36 points across) and on the
-//     pit rims (a few small rectangles).  The floor uses none: a mesh
-//     gradient is already soft, and blurring the whole screen every frame
-//     would be the most expensive thing on it.  The wall's glow uses one
-//     small blur, flattened with the rest of the wall into a single layer
+//   • Ball: two gradients and an ellipse on a 36-point circle, 30 frames a
+//     second.  No blur, no mesh.
+//   • Floor: the soft patches are drawn ONCE, as small blurry images, and
+//     kept; each frame only moves and fades them.  No blur and no gradient
+//     is recomputed per frame, 15 frames a second.
+//   • Pit and wall: nine mesh points each, drawn by the GPU, 15 frames a
+//     second.  Blur only on the small pit rims and once on the wall's glow,
+//     flattened with the rest of the wall into a single layer
 //     (`drawingGroup`).
 //   • Nothing animates when it is not shown or should hold still: under
 //     Reduce Motion, on a frozen Shop or Locker tile, or while a list
 //     scrolls, the clock stops and the colors hold still.
 // ===========================================================================
 enum FoilArt {
+    /// The pit and wall glow's saturation: about half white (a full rainbow
+    /// would be around 0.75).  Pearly and soft.
+    static let pearl: Double = 0.36
+
+    /// Seconds for the ball's sheen to go once round the color wheel.
+    static let ballColorCycle: Double = 3.5
+    /// Seconds for the ball's sheen to sweep once across the ball.
+    static let ballSweep: Double = 2.6
+
     /// A color on the glow's wheel: `phase` turns of the color wheel.
     static func tint(_ phase: Double, saturation: Double, brightness: Double) -> Color {
         let h = phase - phase.rounded(.down)
@@ -97,9 +109,10 @@ private struct FoilClock<Content: View>: View {
 }
 
 // ---------------------------------------------------------------------------
-// Ball: the classic red with the glow flowing across it, and a bright glossy
-// highlight so it still reads as a ball.  `still` is the ball renderer's own
-// Reduce Motion / frozen-tile rule.
+// Ball: the classic red, clearly red, with a bright iridescent sheen that
+// sweeps across it and shifts color continuously (a full cycle every 3.5
+// seconds), and a glossy highlight.  `still` is the ball renderer's own
+// Reduce Motion / frozen-tile rule: then the sheen rests across the middle.
 // ---------------------------------------------------------------------------
 struct WaitingRoomBall: View {
     let colors: [Color]
@@ -112,17 +125,31 @@ struct WaitingRoomBall: View {
             let d = min(geo.size.width, geo.size.height)
             TimelineView(.animation(minimumInterval: frameInterval, paused: paused || still)) { tl in
                 let t = still ? 0 : tl.date.timeIntervalSinceReferenceDate
+                // Where the sheen is: it enters at the top-left, leaves at the
+                // bottom-right, and comes round again.  It is off the ball at
+                // both ends, so the restart is never seen.  Held across the
+                // middle when still.
+                let progress = still ? 0.5 : (t / FoilArt.ballSweep).truncatingRemainder(dividingBy: 1)
+                let along = -0.45 + 1.9 * progress
+                let hue = still ? 0.0 : t / FoilArt.ballColorCycle
                 ZStack {
-                    // The red ball.
+                    // The red ball, as red as the classic one.
                     Circle().fill(RadialGradient(colors: colors,
                                                  center: UnitPoint(x: 0.32, y: 0.30),
                                                  startRadius: 0, endRadius: d * 0.62))
-                    // The glow flowing over it, soft at every edge.
-                    FoilMesh(t: t, saturation: 0.55)
-                        .blur(radius: d * 0.06)
-                        .opacity(0.55)
+                    // The sheen: a diagonal band of shifting color, bright in
+                    // the middle and fading to nothing at both sides.
+                    Circle().fill(LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: FoilArt.tint(hue, saturation: 0.55, brightness: 1).opacity(0.75), location: 0.40),
+                            .init(color: FoilArt.tint(hue + 0.18, saturation: 0.45, brightness: 1).opacity(0.85), location: 0.50),
+                            .init(color: FoilArt.tint(hue + 0.36, saturation: 0.55, brightness: 1).opacity(0.75), location: 0.60),
+                            .init(color: .clear, location: 1),
+                        ],
+                        startPoint: UnitPoint(x: along - 0.38, y: along - 0.38),
+                        endPoint: UnitPoint(x: along + 0.38, y: along + 0.38)))
                         .blendMode(.screen)
-                        .clipShape(Circle())
                     // Shade toward the rim, so it stays round.
                     Circle().fill(RadialGradient(
                         stops: [.init(color: .clear, location: 0.62),
@@ -134,7 +161,6 @@ struct WaitingRoomBall: View {
                                              center: .center, startRadius: 0, endRadius: d * 0.18))
                         .frame(width: d * 0.42, height: d * 0.28)
                         .offset(x: -d * 0.16, y: -d * 0.24)
-                        .blur(radius: d * 0.015)
                 }
                 .frame(width: d, height: d)
             }
@@ -144,14 +170,86 @@ struct WaitingRoomBall: View {
 }
 
 // ---------------------------------------------------------------------------
-// Floor: the classic white with a faint, slow soap-bubble drift of color.
-// Light on purpose (16 % at most), so holes and coins stay easy to see.
+// Floor: the classic white with a few large, very soft patches of pale
+// iridescent color drifting slowly across it, like clouds.  Pale enough that
+// holes and coins stay just as easy to see; strong enough to notice within
+// a few seconds.
+//
+// Cheap: each patch is a small blurry image drawn ONCE (`FloorCloud.image`)
+// and kept.  Each frame only moves it and changes its opacity.
 // ---------------------------------------------------------------------------
+enum FloorCloud {
+    /// The patches: a pale hue, where it drifts around (fractions of the
+    /// floor), how far, how fast (seconds per loop) and how large (fraction
+    /// of the floor's width).
+    struct Patch {
+        let hue: Double
+        let home: CGPoint
+        let reach: CGSize
+        let period: Double
+        let phase: Double
+        let size: CGFloat
+    }
+
+    static let patches: [Patch] = [
+        Patch(hue: 0.58, home: CGPoint(x: 0.25, y: 0.22), reach: CGSize(width: 0.30, height: 0.12), period: 22, phase: 0.0, size: 1.05),
+        Patch(hue: 0.82, home: CGPoint(x: 0.75, y: 0.40), reach: CGSize(width: 0.28, height: 0.14), period: 26, phase: 1.7, size: 1.15),
+        Patch(hue: 0.08, home: CGPoint(x: 0.30, y: 0.65), reach: CGSize(width: 0.32, height: 0.12), period: 24, phase: 3.1, size: 1.00),
+        Patch(hue: 0.48, home: CGPoint(x: 0.70, y: 0.85), reach: CGSize(width: 0.26, height: 0.10), period: 28, phase: 4.4, size: 1.10),
+    ]
+
+    /// Drawn once per hue and kept: a soft round patch, full color at the
+    /// center fading smoothly to nothing at the edge.  Small (96 × 96); it is
+    /// scaled up, and scaling only makes it softer.
+    @MainActor private static var cache: [Double: UIImage] = [:]
+
+    @MainActor static func image(hue: Double) -> UIImage {
+        if let cached = cache[hue] { return cached }
+        let side: CGFloat = 96
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        format.opaque = false
+        let color = UIColor(hue: CGFloat(hue), saturation: 0.40, brightness: 1, alpha: 1)
+        let img = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { rc in
+            let colors = [color.withAlphaComponent(1).cgColor,
+                          color.withAlphaComponent(0.55).cgColor,
+                          color.withAlphaComponent(0.18).cgColor,
+                          color.withAlphaComponent(0).cgColor] as CFArray
+            let locations: [CGFloat] = [0, 0.35, 0.68, 1]
+            guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                            colors: colors, locations: locations) else { return }
+            let c = CGPoint(x: side / 2, y: side / 2)
+            rc.cgContext.drawRadialGradient(gradient, startCenter: c, startRadius: 0,
+                                            endCenter: c, endRadius: side / 2, options: [])
+        }
+        cache[hue] = img
+        return img
+    }
+}
+
 struct WaitingRoomFloorOverlay: View {
     var body: some View {
-        FoilClock(framesPerSecond: 15) { t in
-            FoilMesh(t: t, saturation: 0.35)
-                .opacity(0.16)
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            FoilClock(framesPerSecond: 15) { t in
+                ZStack {
+                    ForEach(Array(FloorCloud.patches.enumerated()), id: \.offset) { _, patch in
+                        let a = t * 2 * .pi / patch.period + patch.phase
+                        let x = (patch.home.x + patch.reach.width * CGFloat(sin(a))) * w
+                        let y = (patch.home.y + patch.reach.height * CGFloat(sin(a * 0.7 + 1.3))) * h
+                        // Each patch brightens and fades a little as it drifts.
+                        let level = 0.24 + 0.08 * sin(a * 1.3 + 0.5)
+                        let side = patch.size * w
+                        Image(uiImage: FloorCloud.image(hue: patch.hue))
+                            .resizable()
+                            .interpolation(.medium)
+                            .frame(width: side, height: side * 0.8)
+                            .position(x: x, y: y)
+                            .opacity(level)
+                    }
+                }
+                .frame(width: w, height: h)
+            }
         }
         .allowsHitTesting(false)
     }
@@ -166,12 +264,13 @@ struct WaitingRoomPitOverlay: View {
     var body: some View {
         FoilClock(framesPerSecond: 15) { t in
             ZStack {
-                // The soft glow just inside the rim.
-                FoilMesh(t: t, saturation: 0.75)
+                // The soft glow just inside the rim.  Saturation about half
+                // of a full rainbow: the colors are mixed with white, pearly.
+                FoilMesh(t: t, saturation: FoilArt.pearl)
                     .mask(Rectangle().strokeBorder(lineWidth: 5).blur(radius: 3))
                     .opacity(0.55)
                 // The thin bright rim.
-                FoilMesh(t: t, saturation: 0.70)
+                FoilMesh(t: t, saturation: FoilArt.pearl)
                     .mask(Rectangle().strokeBorder(lineWidth: 1.5))
             }
         }
@@ -194,10 +293,10 @@ struct WaitingRoomBoundaryOverlay: View {
     var body: some View {
         FoilClock(framesPerSecond: 15) { t in
             ZStack {
-                FoilMesh(t: t, saturation: 0.75)
+                FoilMesh(t: t, saturation: FoilArt.pearl)
                     .mask(ring(2).stroke(lineWidth: 14).blur(radius: 8))
                     .opacity(0.60)
-                FoilMesh(t: t, saturation: 0.70)
+                FoilMesh(t: t, saturation: FoilArt.pearl)
                     .mask(ring(2).stroke(lineWidth: 3))
             }
             // One flattened layer: the masks and the blur render together.

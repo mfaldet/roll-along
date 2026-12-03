@@ -6143,13 +6143,15 @@ struct SkinTimeline<Content: View>: View {
 
 // MARK: - Waiting Room (end room gift, 1.1)
 extension BallSkinView {
-    /// The classic red with a soft color-shifting glow flowing across it and
-    /// a glossy highlight.  Art in WaitingRoomArt.swift (`WaitingRoomBall`).
-    /// Holds still under Reduce Motion and on frozen tiles.
+    /// The classic red with a bright iridescent sheen sweeping across it,
+    /// shifting color through a full cycle every 3.5 seconds, and a glossy
+    /// highlight.  30 frames a second.  Art in WaitingRoomArt.swift
+    /// (`WaitingRoomBall`).  Holds still under Reduce Motion and on frozen
+    /// tiles.
     var waitingRoomGlow: some View {
         WaitingRoomBall(colors: BallSkin.waitingRoom.colors,
                         still: reduceMotion,
                         paused: timelinePaused,
-                        frameInterval: cosmeticMotion.frameInterval(1.0 / 20.0))
+                        frameInterval: cosmeticMotion.frameInterval(1.0 / 30.0))
     }
 }
